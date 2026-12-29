@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>汽车数据库 · 登录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142f49;font:15px system-ui,sans-serif}main{display:grid;place-items:center;min-height:100vh}form{background:white;border:1px solid #dce5ee;border-radius:16px;box-shadow:0 16px 50px #1537590c;padding:38px;width:min(400px,92vw)}h1{font-size:25px;margin:0 0 25px}label{display:block;margin-top:16px}input,button{font:inherit;padding:11px;border-radius:6px}input{width:100%;margin-top:6px;border:1px solid #bbcbd9}button{background:#155689;color:white;border:0;cursor:pointer}form button{margin-top:24px;width:100%}button:disabled{opacity:.6}output{display:block;color:#97412d;margin-top:12px}header{height:42px;padding:5px 15px;background:#123552;color:white;display:flex;align-items:center;justify-content:space-between;font-size:13px}header button{padding:5px 14px}iframe{width:100%;height:calc(100dvh - 42px);border:0;display:block;background:white}[hidden]{display:none!important}
+</style>
+<main><form><h1>汽车数据库</h1>
+<label>邮箱<input id="email" type="email" required autocomplete="username"></label>
+<label>密码<input id="pwd" type="password" required autocomplete="current-password"></label>
+<button>登录并查看数据</button><output aria-live="polite"></output></form></main>
+<section hidden><header><span></span><button>退出登录</button></header>
+<iframe title="汽车数据库" sandbox="allow-scripts allow-downloads allow-modals"></iframe></section>
+<script>
+const url="https://andeqkthxstpdbaqmjkf.supabase.co", key="sb_publishable_mEZII4pIs9BbslJ8xNNp1A_un8VwaSU", $=s=>document.querySelector(s);
+let token="";
+async function api(path, init={}){
+  const headers={apikey:key,"Content-Type":"application/json"};
+  if(token)headers.Authorization="Bearer "+token;
+  const r=await fetch(url+path,{...init,headers,cache:"no-store"});
+  if(!r.ok)throw Error(String(r.status));
+  return r;
+}
+async function logout(){
+  if(token)try{await api("/auth/v1/logout?scope=local",{method:"POST"})}catch{}
+  token="";
+}
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  $("form button").disabled=true;
+  $("output").textContent="正在验证账号…";
+  try{
+    const body=JSON.stringify({email:$("#email").value.trim(),password:$("#pwd").value});
+    $("#pwd").value="";
+    token=(await (await api("/auth/v1/token?grant_type=password",{method:"POST",body})).json()).access_token;
+    $("output").textContent="正在读取最新版本…";
+    const path="/storage/v1/object/authenticated/auto-private/";
+    const meta=await (await api(path+"latest.json?t="+Date.now())).json();
+    if(!/^[a-f0-9]{32}\.bin$/.test(meta.file))throw Error("version");
+    const html=await (await api(path+meta.file)).text();
+    if(!html.includes('id="payload"'))throw Error("payload");
+    $("iframe").srcdoc=html;
+    $("header span").textContent="发布于 "+new Date(meta.time).toLocaleString("zh-CN");
+    $("main").hidden=true;
+    $("section").hidden=false;
+  }catch{
+    $("output").textContent=token?"读取失败，请确认查看权限及是否已首次发布。":"登录失败，请核对邮箱、密码或网络。";
+  }finally{
+    await logout();
+    $("form button").disabled=false;
+  }
+};
+$("header button").onclick=()=>location.reload();
+</script>
+</html>
